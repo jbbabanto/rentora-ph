@@ -1,20 +1,26 @@
-const API_URL = 'api/rentora.php';
-const UI_PREFS_KEY = 'rentora_ui_prefs_v1';
+const API_URL = "api/rentora.php";
+const UI_PREFS_KEY = "rentora_ui_prefs_v1";
+const DEFAULT_UI_PREFS = {
+  textSize: "normal",
+  density: "comfortable",
+  theme: "light",
+  guide: "show",
+};
 
 let appState = {
-  csrf: '',
+  csrf: "",
   currentUser: null,
   profile: null,
-  lastDashboardTab: 'tenants',
-  currentFilter: 'all',
+  lastDashboardTab: "tenants",
+  currentFilter: "all",
   tipIndex: 0,
   config: {
-    waterFee: 150.00,
-    ratePerKwh: 14.2700
+    waterFee: 150.0,
+    ratePerKwh: 14.27,
   },
   tenants: [],
   invoices: [],
-  announcements: []
+  announcements: [],
 };
 
 function round2(num) {
@@ -26,45 +32,78 @@ function round4(num) {
 }
 
 function formatMoney(num) {
-  return round2(num).toLocaleString('en-PH', {
+  return round2(num).toLocaleString("en-PH", {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2
+    maximumFractionDigits: 2,
   });
 }
 
 function formatRate(num) {
-  return round4(num).toLocaleString('en-PH', {
+  return round4(num).toLocaleString("en-PH", {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 4
+    maximumFractionDigits: 4,
   });
 }
 
 function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function capitalizeWord(str) {
-  const s = String(str || '').trim();
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+  const s = String(str || "").trim();
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
 }
 
 function waitMs(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Ids can arrive as numbers or as text, depending on the server. Compare them as text.
+function sameId(a, b) {
+  return String(a) === String(b);
+}
+
+// Put a value inside an inline onclick="..." safely: quote it as JavaScript first, then escape it as HTML.
+function jsArg(value) {
+  return escapeHtml(JSON.stringify(value));
+}
+
+// Used as onsubmit="once(event, handler)". The button is locked until the handler finishes,
+// so a double click cannot send the same form twice.
+async function once(event, task) {
+  event.preventDefault();
+  const btn =
+    event.submitter || event.target.querySelector('[type="submit"]');
+  if (btn && btn.disabled) return;
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.add("opacity-70", "cursor-not-allowed");
+  }
+  try {
+    await task(event);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.classList.remove("opacity-70", "cursor-not-allowed");
+    }
+  }
 }
 
 function normalizeGender(val) {
-  const clean = String(val || '').trim().toLowerCase();
-  if (clean === 'female' || clean === 'f') return 'Female';
-  return 'Male';
+  const clean = String(val || "")
+    .trim()
+    .toLowerCase();
+  if (clean === "female" || clean === "f") return "Female";
+  return "Male";
 }
 
 function getAvatarSvg(gender, size = 40) {
-  const isFemale = normalizeGender(gender) === 'Female';
+  const isFemale = normalizeGender(gender) === "Female";
   if (isFemale) {
     return `
       <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -93,76 +132,76 @@ function getAvatarSvg(gender, size = 40) {
 
 // TOP OF BROWSER LOADING LINE
 function setTopBrowserLoading(active, progressPercent = 0) {
-  const wrap = document.getElementById('topBrowserLoader');
-  const bar = document.getElementById('topBrowserLoaderBar');
-  const submitBtn = document.getElementById('loginSubmitBtn');
+  const wrap = document.getElementById("topBrowserLoader");
+  const bar = document.getElementById("topBrowserLoaderBar");
+  const submitBtn = document.getElementById("loginSubmitBtn");
 
   if (submitBtn) {
     submitBtn.disabled = !!active;
-    submitBtn.style.opacity = active ? '0.7' : '1';
-    submitBtn.style.cursor = active ? 'not-allowed' : 'pointer';
+    submitBtn.style.opacity = active ? "0.7" : "1";
+    submitBtn.style.cursor = active ? "not-allowed" : "pointer";
   }
 
   if (!wrap || !bar) return;
 
   if (!active) {
-    wrap.classList.remove('is-active');
-    bar.classList.remove('is-running');
-    bar.style.width = '0%';
+    wrap.classList.remove("is-active");
+    bar.classList.remove("is-running");
+    bar.style.width = "0%";
     return;
   }
 
-  wrap.classList.add('is-active');
+  wrap.classList.add("is-active");
 
   if (progressPercent > 0) {
-    bar.classList.remove('is-running');
+    bar.classList.remove("is-running");
     bar.style.width = `${Math.min(100, Math.max(0, progressPercent))}%`;
   } else {
-    bar.style.width = '';
-    bar.classList.add('is-running');
+    bar.style.width = "";
+    bar.classList.add("is-running");
   }
 }
 
 function showNotice(message, isError = false) {
-  const el = document.getElementById('appNotice');
+  const el = document.getElementById("appNotice");
   if (!el) return;
   el.textContent = message;
-  el.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-xl text-xs font-semibold border transition-all ${
+  el.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-xl text-xs font-semibold border ${
     isError
-      ? 'bg-rose-900 text-rose-100 border-rose-700'
-      : 'bg-slate-900 text-emerald-300 border-slate-700'
+      ? "bg-rose-900 text-rose-100 border-rose-700"
+      : "bg-slate-900 text-emerald-300 border-slate-700"
   }`;
-  el.classList.remove('hidden');
+  el.classList.remove("hidden");
   clearTimeout(el._timer);
-  el._timer = setTimeout(() => el.classList.add('hidden'), 3500);
+  el._timer = setTimeout(() => el.classList.add("hidden"), 3500);
 }
 
 function showAlert(id, message, isSuccess = false) {
   const el = document.getElementById(id);
   if (!el) return;
   if (!message) {
-    el.textContent = '';
-    el.classList.add('hidden');
+    el.textContent = "";
+    el.classList.add("hidden");
   } else {
     el.textContent = message;
     el.className = isSuccess
-      ? 'p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 font-medium'
-      : 'p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium';
-    el.classList.remove('hidden');
+      ? "p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 font-medium"
+      : "p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium";
+    el.classList.remove("hidden");
   }
 }
 
 async function apiGet(action) {
   const res = await fetch(`${API_URL}?action=${encodeURIComponent(action)}`, {
-    credentials: 'same-origin',
-    cache: 'no-store'
+    credentials: "same-origin",
+    cache: "no-store",
   });
   const text = await res.text();
   let data;
   try {
     data = JSON.parse(text);
   } catch (e) {
-    throw new Error('Server returned an unexpected response.');
+    throw new Error("Server returned an unexpected response.");
   }
   if (!res.ok || !data.success) {
     throw new Error(data.message || `Request failed (${res.status})`);
@@ -173,20 +212,20 @@ async function apiGet(action) {
 async function apiPost(action, fields = {}) {
   const body = new URLSearchParams({ action, ...fields });
   const res = await fetch(API_URL, {
-    method: 'POST',
-    credentials: 'same-origin',
+    method: "POST",
+    credentials: "same-origin",
     headers: {
-      'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-      'X-CSRF-TOKEN': appState.csrf
+      "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+      "X-CSRF-TOKEN": appState.csrf,
     },
-    body
+    body,
   });
   const text = await res.text();
   let data;
   try {
     data = JSON.parse(text);
   } catch (e) {
-    throw new Error('Server returned an unexpected response.');
+    throw new Error("Server returned an unexpected response.");
   }
   if (!res.ok || !data.success) {
     throw new Error(data.message || `Request failed (${res.status})`);
@@ -197,26 +236,35 @@ async function apiPost(action, fields = {}) {
 function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
-  el.classList.remove('hidden');
-  el.classList.add('flex');
+  el._returnFocus = document.activeElement;
+  el.classList.remove("hidden");
+  el.classList.add("flex");
+  const first = el.querySelector(
+    'input:not([type="hidden"]):not([readonly]):not([disabled]), select, textarea, button',
+  );
+  (first || el).focus();
 }
 
 function closeModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
-  el.classList.add('hidden');
-  el.classList.remove('flex');
+  const wasOpen = !el.classList.contains("hidden");
+  el.classList.add("hidden");
+  el.classList.remove("flex");
+  const back = el._returnFocus;
+  el._returnFocus = null;
+  if (wasOpen && back && document.contains(back) && back.focus) back.focus();
 }
 
 function closeAllModals() {
   const modalIds = [
-    'signUpModal',
-    'addTenantModal',
-    'tenantLoginModal',
-    'createInvoiceModal',
-    'paymentModal',
-    'smsModal',
-    'receiptModal'
+    "signUpModal",
+    "addTenantModal",
+    "tenantLoginModal",
+    "createInvoiceModal",
+    "paymentModal",
+    "smsModal",
+    "receiptModal",
   ];
   modalIds.forEach(closeModal);
 }
@@ -227,90 +275,77 @@ function handleBackdropClick(event, id) {
   }
 }
 
-function togglePasswordVisibility(inputId, iconId) {
+function togglePasswordVisibility(inputId, iconId, btn) {
   const input = document.getElementById(inputId);
   const icon = document.getElementById(iconId);
   if (!input) return;
-  const isHidden = input.type === 'password';
-  input.type = isHidden ? 'text' : 'password';
-  if (icon) icon.classList.toggle('text-emerald-600', isHidden);
+  const isHidden = input.type === "password";
+  input.type = isHidden ? "text" : "password";
+  if (icon) icon.classList.toggle("text-emerald-600", isHidden);
+  if (btn) {
+    btn.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+    btn.setAttribute("aria-pressed", String(isHidden));
+  }
 }
 
 // TOP-RIGHT USER DROPDOWN MENU
 function toggleUserDropdown(event) {
   event.stopPropagation();
-  const menu = document.getElementById('userDropdownMenu');
+  const menu = document.getElementById("userDropdownMenu");
   if (!menu) return;
-  menu.classList.toggle('is-open');
+  const open = menu.classList.toggle("is-open");
+  document.getElementById("userMenuBtn")?.setAttribute("aria-expanded", String(open));
 }
 
-function closeUserDropdown() {
-  const menu = document.getElementById('userDropdownMenu');
-  if (menu) menu.classList.remove('is-open');
+function closeUserDropdown(returnFocus = false) {
+  const menu = document.getElementById("userDropdownMenu");
+  const wasOpen = !!menu && menu.classList.contains("is-open");
+  if (menu) menu.classList.remove("is-open");
+  const btn = document.getElementById("userMenuBtn");
+  if (btn) {
+    btn.setAttribute("aria-expanded", "false");
+    if (returnFocus && wasOpen) btn.focus();
+  }
 }
 
 function openProfileFromMenu() {
   closeUserDropdown();
-  switchTab('profile');
-  switchProfileSubTab('profile');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  switchTab("profile");
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function openSettingsFromMenu() {
   closeUserDropdown();
-  switchTab('profile');
-  switchProfileSubTab('settings');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function returnToDashboard() {
-  const isLandlord = appState.currentUser?.role === 'landlord';
-  const target = appState.lastDashboardTab || (isLandlord ? 'tenants' : 'billing');
-  switchTab(!isLandlord && target === 'tenants' ? 'billing' : target);
-}
-
-// INNER SUB-TABS INSIDE PROFILE VIEW
-function switchProfileSubTab(subTab) {
-  const isProfile = subTab !== 'settings';
-  const viewProfile = document.getElementById('profileSubViewProfile');
-  const viewSettings = document.getElementById('profileSubViewSettings');
-  const btnProfile = document.getElementById('subTabBtnProfile');
-  const btnSettings = document.getElementById('subTabBtnSettings');
-
-  if (viewProfile) viewProfile.classList.toggle('hidden', !isProfile);
-  if (viewSettings) viewSettings.classList.toggle('hidden', isProfile);
-  if (btnProfile) btnProfile.classList.toggle('is-active', isProfile);
-  if (btnSettings) btnSettings.classList.toggle('is-active', !isProfile);
+  switchTab("settings");
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 // UI SETTINGS (Text size, Density, Theme, Guide)
 function getUiPrefs() {
   try {
     const raw = localStorage.getItem(UI_PREFS_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) return { ...DEFAULT_UI_PREFS, ...JSON.parse(raw) };
   } catch (e) {}
-  return {
-    textSize: 'normal',
-    density: 'comfortable',
-    theme: 'light',
-    guide: 'show'
-  };
+  return { ...DEFAULT_UI_PREFS };
 }
 
 function applyUiPrefs(prefs) {
-  document.documentElement.classList.toggle('ui-large-text', prefs.textSize === 'large');
-  document.body.classList.toggle('ui-compact', prefs.density === 'compact');
-  document.body.classList.toggle('ui-dark', prefs.theme === 'dark');
+  document.documentElement.classList.toggle(
+    "ui-large-text",
+    prefs.textSize === "large",
+  );
+  document.body.classList.toggle("ui-compact", prefs.density === "compact");
+  document.body.classList.toggle("ui-dark", prefs.theme === "dark");
 
-  const widget = document.getElementById('rentoraHelperWidget');
+  const widget = document.getElementById("rentoraHelperWidget");
   if (widget) {
-    widget.classList.toggle('guide-hidden', prefs.guide === 'hide');
+    widget.classList.toggle("guide-hidden", prefs.guide === "hide");
   }
 
-  const selText = document.getElementById('uiSettingTextSize');
-  const selDensity = document.getElementById('uiSettingDensity');
-  const selTheme = document.getElementById('uiSettingTheme');
-  const selGuide = document.getElementById('uiSettingGuide');
+  const selText = document.getElementById("uiSettingTextSize");
+  const selDensity = document.getElementById("uiSettingDensity");
+  const selTheme = document.getElementById("uiSettingTheme");
+  const selGuide = document.getElementById("uiSettingGuide");
   if (selText) selText.value = prefs.textSize;
   if (selDensity) selDensity.value = prefs.density;
   if (selTheme) selTheme.value = prefs.theme;
@@ -319,100 +354,101 @@ function applyUiPrefs(prefs) {
 
 function updateUiSettings() {
   const prefs = {
-    textSize: document.getElementById('uiSettingTextSize')?.value || 'normal',
-    density: document.getElementById('uiSettingDensity')?.value || 'comfortable',
-    theme: document.getElementById('uiSettingTheme')?.value || 'light',
-    guide: document.getElementById('uiSettingGuide')?.value || 'show'
+    textSize: document.getElementById("uiSettingTextSize")?.value || "normal",
+    density:
+      document.getElementById("uiSettingDensity")?.value || "comfortable",
+    theme: document.getElementById("uiSettingTheme")?.value || "light",
+    guide: document.getElementById("uiSettingGuide")?.value || "show",
   };
-  localStorage.setItem(UI_PREFS_KEY, JSON.stringify(prefs));
+  try {
+    localStorage.setItem(UI_PREFS_KEY, JSON.stringify(prefs));
+  } catch (e) {}
   applyUiPrefs(prefs);
-  showNotice('Display settings saved.');
+  showNotice("Display settings saved.");
 }
 
 // AUTHENTICATION
 function openSignUp() {
-  showAlert('signUpErrorAlert', '');
-  document.getElementById('signUpForm')?.reset();
-  openModal('signUpModal');
+  showAlert("signUpErrorAlert", "");
+  document.getElementById("signUpForm")?.reset();
+  openModal("signUpModal");
 }
 
 async function handleSignUpSubmit(event) {
   event.preventDefault();
-  showAlert('signUpErrorAlert', '');
+  showAlert("signUpErrorAlert", "");
 
-  const houseName = document.getElementById('regHouseName').value.trim();
-  const username = document.getElementById('regUsername').value.trim();
-  const password = document.getElementById('regPassword').value;
-  const password2 = document.getElementById('regPassword2').value;
+  const houseName = document.getElementById("regHouseName").value.trim();
+  const username = document.getElementById("regUsername").value.trim();
+  const password = document.getElementById("regPassword").value;
+  const password2 = document.getElementById("regPassword2").value;
 
   if (password !== password2) {
-    showAlert('signUpErrorAlert', 'Passwords do not match.');
+    showAlert("signUpErrorAlert", "Passwords do not match.");
     return;
   }
 
   try {
-    const data = await apiPost('register', {
+    const data = await apiPost("register", {
       house_name: houseName,
       username,
-      password
+      password,
     });
     appState.csrf = data.csrf;
-    closeModal('signUpModal');
+    closeModal("signUpModal");
 
-    showAlert('loginSuccessAlert', 'Account created! Sign in successful.', true);
+    showAlert(
+      "loginSuccessAlert",
+      "Account created. You are signed in.",
+      true,
+    );
     setTopBrowserLoading(true, 45);
 
-    await Promise.all([
-      enterDashboard(data.user, true),
-      waitMs(650)
-    ]);
+    await Promise.all([enterDashboard(data.user, true), waitMs(650)]);
 
     setTopBrowserLoading(true, 100);
     await waitMs(250);
 
-    document.getElementById('loginScreen').classList.add('hidden');
-    document.getElementById('mainDashboardView').classList.remove('hidden');
-    document.getElementById('rentoraHelperWidget')?.classList.add('is-visible');
+    document.getElementById("loginScreen").classList.add("hidden");
+    document.getElementById("mainDashboardView").classList.remove("hidden");
+    document.getElementById("rentoraHelperWidget")?.classList.add("is-visible");
     setTopBrowserLoading(false);
-    showAlert('loginSuccessAlert', '');
+    showAlert("loginSuccessAlert", "");
   } catch (err) {
     setTopBrowserLoading(false);
-    showAlert('signUpErrorAlert', err.message);
+    showAlert("signUpErrorAlert", err.message);
   }
 }
 
 async function handleLoginSubmit(event) {
   event.preventDefault();
-  showAlert('loginErrorAlert', '');
-  showAlert('loginSuccessAlert', '');
+  showAlert("loginErrorAlert", "");
+  showAlert("loginSuccessAlert", "");
   setTopBrowserLoading(false);
 
-  const username = document.getElementById('loginUsername').value.trim();
-  const password = document.getElementById('loginPassword').value;
+  const username = document.getElementById("loginUsername").value.trim();
+  const password = document.getElementById("loginPassword").value;
 
   try {
-    const data = await apiPost('login', { username, password });
+    const data = await apiPost("login", { username, password });
     appState.csrf = data.csrf;
 
-    showAlert('loginSuccessAlert', 'Sign in successful!', true);
+    showAlert("loginSuccessAlert", "Signed in.", true);
     setTopBrowserLoading(true, 45);
 
-    await Promise.all([
-      enterDashboard(data.user, true),
-      waitMs(650)
-    ]);
+    await Promise.all([enterDashboard(data.user, true), waitMs(650)]);
 
     setTopBrowserLoading(true, 100);
     await waitMs(250);
 
-    document.getElementById('loginScreen').classList.add('hidden');
-    document.getElementById('mainDashboardView').classList.remove('hidden');
-    document.getElementById('rentoraHelperWidget')?.classList.add('is-visible');
+    document.getElementById("loginScreen").classList.add("hidden");
+    document.getElementById("mainDashboardView").classList.remove("hidden");
+    document.getElementById("rentoraHelperWidget")?.classList.add("is-visible");
     setTopBrowserLoading(false);
-    showAlert('loginSuccessAlert', '');
+    showAlert("loginSuccessAlert", "");
   } catch (err) {
     setTopBrowserLoading(false);
-    showAlert('loginErrorAlert', err.message);
+    showAlert("loginErrorAlert", err.message);
   }
 }
 
@@ -420,16 +456,18 @@ async function handleLogout() {
   closeUserDropdown();
   closeAllModals();
 
-  document.getElementById('mainDashboardView').classList.add('hidden');
-  document.getElementById('rentoraHelperWidget')?.classList.remove('is-visible');
-  document.getElementById('loginScreen').classList.remove('hidden');
-  document.getElementById('loginPassword').value = '';
-  showAlert('loginErrorAlert', '');
-  showAlert('loginSuccessAlert', 'You have signed out.', true);
+  document.getElementById("mainDashboardView").classList.add("hidden");
+  document
+    .getElementById("rentoraHelperWidget")
+    ?.classList.remove("is-visible");
+  document.getElementById("loginScreen").classList.remove("hidden");
+  document.getElementById("loginPassword").value = "";
+  showAlert("loginErrorAlert", "");
+  showAlert("loginSuccessAlert", "You have signed out.", true);
   setTopBrowserLoading(true, 40);
 
   try {
-    await apiPost('logout');
+    await apiPost("logout");
   } catch (e) {}
 
   appState.currentUser = null;
@@ -439,10 +477,7 @@ async function handleLogout() {
   appState.announcements = [];
 
   try {
-    const [ping] = await Promise.all([
-      apiGet('ping'),
-      waitMs(650)
-    ]);
+    const [ping] = await Promise.all([apiGet("ping"), waitMs(650)]);
     appState.csrf = ping.csrf;
   } catch (e) {
     await waitMs(500);
@@ -455,26 +490,28 @@ async function handleLogout() {
 
 // DATA LOADING & NAVIGATION
 async function loadAppData() {
-  const data = await apiGet('load');
+  const data = await apiGet("load");
   appState.config = {
     waterFee: round2(data.config?.waterFee ?? 150),
-    ratePerKwh: round4(data.config?.ratePerKwh ?? 14.27)
+    ratePerKwh: round4(data.config?.ratePerKwh ?? 14.27),
   };
   appState.profile = data.profile || null;
   appState.tenants = Array.isArray(data.tenants) ? data.tenants : [];
   appState.invoices = Array.isArray(data.invoices) ? data.invoices : [];
-  appState.announcements = Array.isArray(data.announcements) ? data.announcements : [];
+  appState.announcements = Array.isArray(data.announcements)
+    ? data.announcements
+    : [];
 }
 
 async function enterDashboard(user, deferShow = false) {
   appState.currentUser = user;
-  const isLandlord = user.role === 'landlord';
-  appState.lastDashboardTab = isLandlord ? 'tenants' : 'billing';
+  const isLandlord = user.role === "landlord";
+  appState.lastDashboardTab = isLandlord ? "tenants" : "billing";
 
   applyUiPrefs(getUiPrefs());
 
-  document.querySelectorAll('[data-landlord]').forEach(el => {
-    el.classList.toggle('hidden', !isLandlord);
+  document.querySelectorAll("[data-landlord]").forEach((el) => {
+    el.classList.toggle("hidden", !isLandlord);
   });
 
   await loadAppData();
@@ -482,60 +519,58 @@ async function enterDashboard(user, deferShow = false) {
   switchTab(appState.lastDashboardTab);
 
   if (!deferShow) {
-    document.getElementById('loginScreen').classList.add('hidden');
-    document.getElementById('mainDashboardView').classList.remove('hidden');
-    document.getElementById('rentoraHelperWidget')?.classList.add('is-visible');
+    document.getElementById("loginScreen").classList.add("hidden");
+    document.getElementById("mainDashboardView").classList.remove("hidden");
+    document.getElementById("rentoraHelperWidget")?.classList.add("is-visible");
   }
 }
 
 function switchTab(tab) {
-  const isLandlord = appState.currentUser?.role === 'landlord';
-  if (tab !== 'profile') {
-    appState.lastDashboardTab = tab;
-  }
+  const isLandlord = appState.currentUser?.role === "landlord";
+  appState.lastDashboardTab = tab;
 
-  const views = ['tenants', 'billing', 'announcements', 'profile'];
+  const views = ["tenants", "billing", "announcements", "profile", "settings"];
   const viewMap = {
-    tenants: 'viewTenants',
-    billing: 'viewBilling',
-    announcements: 'viewAnnouncements',
-    profile: 'viewProfile'
+    tenants: "viewTenants",
+    billing: "viewBilling",
+    announcements: "viewAnnouncements",
+    profile: "viewProfile",
+    settings: "viewSettings",
   };
   const btnMap = {
-    tenants: 'tabBtnTenants',
-    billing: 'tabBtnBilling',
-    announcements: 'tabBtnAnnouncements'
+    tenants: "tabBtnTenants",
+    billing: "tabBtnBilling",
+    announcements: "tabBtnAnnouncements",
+    profile: "tabBtnProfile",
+    settings: "tabBtnSettings",
   };
 
-  views.forEach(v => {
+  views.forEach((v) => {
     const viewEl = document.getElementById(viewMap[v]);
     if (!viewEl) return;
-    if (v === 'tenants' && !isLandlord) {
-      viewEl.classList.add('hidden');
+    if (v === "tenants" && !isLandlord) {
+      viewEl.classList.add("hidden");
     } else {
-      viewEl.classList.toggle('hidden', v !== tab);
+      viewEl.classList.toggle("hidden", v !== tab);
     }
   });
 
-  Object.keys(btnMap).forEach(t => {
+  Object.keys(btnMap).forEach((t) => {
     const btnEl = document.getElementById(btnMap[t]);
     if (!btnEl) return;
 
-    if (t === 'tenants') {
-      btnEl.classList.toggle('hidden', !isLandlord);
+    if (t === "tenants") {
+      btnEl.classList.toggle("hidden", !isLandlord);
     }
 
     const active = t === tab;
-    btnEl.classList.toggle('border-emerald-600', active);
-    btnEl.classList.toggle('text-emerald-700', active);
-    btnEl.classList.toggle('border-transparent', !active);
-    btnEl.classList.toggle('text-slate-500', !active);
-    btnEl.classList.toggle('hover:text-slate-800', !active);
+    btnEl.classList.toggle("border-emerald-600", active);
+    btnEl.classList.toggle("text-emerald-700", active);
+    btnEl.classList.toggle("border-transparent", !active);
+    btnEl.classList.toggle("text-slate-500", !active);
+    btnEl.classList.toggle("hover:text-slate-800", !active);
+    btnEl.setAttribute("aria-current", active ? "page" : "false");
   });
-
-  if (tab === 'profile') {
-    switchProfileSubTab('profile');
-  }
 }
 
 function renderAll() {
@@ -552,82 +587,98 @@ function renderHeaderProfile() {
   const u = appState.currentUser;
   if (!u) return;
 
-  const isLandlord = u.role === 'landlord';
-  const gender = normalizeGender(p?.gender || u.gender || 'Male');
-  const houseName = p?.houseName || u.houseName || 'Boarding House Portal';
+  const isLandlord = u.role === "landlord";
+  const gender = normalizeGender(p?.gender || u.gender || "Male");
+  const houseName = p?.houseName || u.houseName || "Boarding House Portal";
 
-  const shortName = !isLandlord && p?.firstName
-    ? p.firstName
-    : capitalizeWord(u.username);
+  const shortName =
+    !isLandlord && p?.firstName ? p.firstName : capitalizeWord(u.username);
   const fullName = isLandlord
-    ? (p?.houseName || capitalizeWord(u.username))
-    : (p?.fullName || capitalizeWord(u.username));
-  const roleLabel = isLandlord ? 'Landlord' : `Tenant • ${gender}`;
+    ? p?.houseName || capitalizeWord(u.username)
+    : p?.fullName || capitalizeWord(u.username);
+  const roleLabel = isLandlord ? "Landlord" : `Tenant • ${gender}`;
   const subLabel = isLandlord
     ? `@${u.username}`
-    : `${p?.room || u.room || 'Room'} • @${u.username}`;
+    : `${p?.room || u.room || "Room"} • @${u.username}`;
 
-  const headerSub = document.getElementById('headerHouseSubtitle');
-  if (headerSub) headerSub.textContent = houseName;
+  const headerSub = document.getElementById("headerHouseSubtitle");
+  if (headerSub) {
+    headerSub.textContent = houseName;
+    headerSub.title = houseName;
+  }
 
-  const headerAvatar = document.getElementById('headerAvatarSlot');
-  const dropdownAvatar = document.getElementById('dropdownAvatarSlot');
+  const headerAvatar = document.getElementById("headerAvatarSlot");
+  const dropdownAvatar = document.getElementById("dropdownAvatarSlot");
   if (headerAvatar) headerAvatar.innerHTML = getAvatarSvg(gender, 40);
   if (dropdownAvatar) dropdownAvatar.innerHTML = getAvatarSvg(gender, 56);
 
-  document.getElementById('headerShortName').textContent = shortName;
-  document.getElementById('dropdownFullName').textContent = fullName;
-  document.getElementById('dropdownRoleLabel').textContent = roleLabel;
-  document.getElementById('dropdownSubLabel').textContent = subLabel;
+  document.getElementById("headerShortName").textContent = shortName;
+  document.getElementById("dropdownFullName").textContent = fullName;
+  document.getElementById("dropdownRoleLabel").textContent = roleLabel;
+  document.getElementById("dropdownSubLabel").textContent = subLabel;
 }
 
 function renderStats() {
-  if (appState.currentUser?.role !== 'landlord') return;
+  if (appState.currentUser?.role !== "landlord") return;
 
-  document.getElementById('statTotalRooms').textContent = appState.tenants.length;
+  document.getElementById("statTotalRooms").textContent =
+    appState.tenants.length;
 
   let pendingCount = 0;
   let unpaidTotal = 0;
   let paidTotal = 0;
 
-  appState.invoices.forEach(inv => {
-    if (inv.status === 'Void') return;
+  appState.invoices.forEach((inv) => {
+    if (inv.status === "Void") return;
     paidTotal += Number(inv.amountPaid || 0);
-    const bal = round2(Number(inv.totalAmount || 0) - Number(inv.amountPaid || 0));
+    const bal = round2(
+      Number(inv.totalAmount || 0) - Number(inv.amountPaid || 0),
+    );
     if (bal > 0) {
       pendingCount += 1;
       unpaidTotal += bal;
     }
   });
 
-  document.getElementById('statPendingBills').textContent = pendingCount;
-  document.getElementById('statUnpaidTotal').textContent = `₱${formatMoney(unpaidTotal)}`;
-  document.getElementById('statPaidTotal').textContent = `₱${formatMoney(paidTotal)}`;
+  document.getElementById("statPendingBills").textContent = pendingCount;
+  document.getElementById("statUnpaidTotal").textContent =
+    `₱${formatMoney(unpaidTotal)}`;
+  document.getElementById("statPaidTotal").textContent =
+    `₱${formatMoney(paidTotal)}`;
 }
 
 // TENANTS & ROOMS
 function renderTenants() {
-  const grid = document.getElementById('tenantsGrid');
+  const grid = document.getElementById("tenantsGrid");
   if (!grid) return;
 
-  const query = (document.getElementById('tenantSearch')?.value || '').trim().toLowerCase();
-  document.getElementById('countTenantsBadge').textContent = appState.tenants.length;
+  const query = (document.getElementById("tenantSearch")?.value || "")
+    .trim()
+    .toLowerCase();
+  document.getElementById("countTenantsBadge").textContent =
+    appState.tenants.length;
 
   const filtered = appState.tenants.filter(
-    t => t.room.toLowerCase().includes(query) || t.name.toLowerCase().includes(query)
+    (t) =>
+      t.room.toLowerCase().includes(query) ||
+      t.name.toLowerCase().includes(query),
   );
 
   if (filtered.length === 0) {
-    grid.innerHTML = '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">No rooms or tenants found. Click "+ Add New Tenant" to register a room.</div>';
+    grid.innerHTML =
+      '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">No rooms or tenants found. Click "+ Add New Tenant" to register a room.</div>';
     return;
   }
 
-  grid.innerHTML = filtered.map(t => {
-    const gender = normalizeGender(t.gender);
-    const isFemale = gender === 'Female';
-    const genderBadgeClass = isFemale ? 'gender-badge-female' : 'gender-badge-male';
+  grid.innerHTML = filtered
+    .map((t) => {
+      const gender = normalizeGender(t.gender);
+      const isFemale = gender === "Female";
+      const genderBadgeClass = isFemale
+        ? "gender-badge-female"
+        : "gender-badge-male";
 
-    return `
+      return `
       <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between space-y-4">
         <div>
           <div class="flex items-center justify-between gap-2">
@@ -635,7 +686,7 @@ function renderTenants() {
               <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">${escapeHtml(t.room)}</span>
               <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${genderBadgeClass}">${escapeHtml(gender)}</span>
             </div>
-            <span class="text-xs text-slate-400 font-mono">Meter: ${round2(t.currentMeter).toFixed(2)} kWh</span>
+            <span class="text-xs text-slate-500 font-mono">Meter: ${round2(t.currentMeter).toFixed(2)} kWh</span>
           </div>
           <div class="flex items-center gap-3 mt-3">
             <span class="avatar-md">${getAvatarSvg(gender, 44)}</span>
@@ -646,42 +697,43 @@ function renderTenants() {
           </div>
           <p class="text-xs font-semibold text-slate-700 mt-3">Base Rent: ₱${formatMoney(t.rent)} / mo</p>
           <p class="text-[11px] text-slate-500 mt-1">
-            Portal Login: ${t.login ? `<span class="font-mono font-semibold text-emerald-700">${escapeHtml(t.login)}</span>` : '<span class="text-amber-600">Not set</span>'}
+            Portal Login: ${t.login ? `<span class="font-mono font-semibold text-emerald-700">${escapeHtml(t.login)}</span>` : '<span class="text-amber-700">Not set</span>'}
           </p>
         </div>
         <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-          <button type="button" onclick="openTenantLoginModal(${t.id})" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 cursor-pointer">
-            ${t.login ? 'Reset Login' : 'Set Login'}
+          <button type="button" onclick="openTenantLoginModal(${jsArg(t.id)})" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 cursor-pointer">
+            ${t.login ? "Reset Login" : "Set Login"}
           </button>
-          <button type="button" onclick="deleteTenant(${t.id})" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer">
+          <button type="button" onclick="deleteTenant(${jsArg(t.id)})" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer">
             Remove
           </button>
         </div>
       </div>
     `;
-  }).join('');
+    })
+    .join("");
 }
 
 async function handleSaveTenant(event) {
   event.preventDefault();
-  const room = document.getElementById('tRoom').value.trim();
-  const lastName = document.getElementById('tLastName').value.trim();
-  const firstName = document.getElementById('tFirstName').value.trim();
-  const middleName = document.getElementById('tMiddleName').value.trim();
-  const gender = document.getElementById('tGender').value;
-  const phone = document.getElementById('tPhone').value.trim();
-  const rent = document.getElementById('tRent').value;
-  const meter = document.getElementById('tMeter').value;
-  const username = document.getElementById('tUser').value.trim();
-  const password = document.getElementById('tPass').value;
+  const room = document.getElementById("tRoom").value.trim();
+  const lastName = document.getElementById("tLastName").value.trim();
+  const firstName = document.getElementById("tFirstName").value.trim();
+  const middleName = document.getElementById("tMiddleName").value.trim();
+  const gender = document.getElementById("tGender").value;
+  const phone = document.getElementById("tPhone").value.trim();
+  const rent = document.getElementById("tRent").value;
+  const meter = document.getElementById("tMeter").value;
+  const username = document.getElementById("tUser").value.trim();
+  const password = document.getElementById("tPass").value;
 
   if (!gender) {
-    showNotice('Please select Male or Female for the tenant profile.', true);
+    showNotice("Please select Male or Female for the tenant profile.", true);
     return;
   }
 
   try {
-    await apiPost('add_room', {
+    await apiPost("add_room", {
       room_no: room,
       last_name: lastName,
       first_name: firstName,
@@ -691,10 +743,10 @@ async function handleSaveTenant(event) {
       base_rent: rent,
       current_meter: meter,
       username,
-      password
+      password,
     });
-    document.getElementById('tenantForm').reset();
-    closeModal('addTenantModal');
+    document.getElementById("tenantForm").reset();
+    closeModal("addTenantModal");
     await loadAppData();
     renderAll();
     showNotice(`${room} (${gender}) registered successfully.`);
@@ -704,43 +756,46 @@ async function handleSaveTenant(event) {
 }
 
 async function deleteTenant(roomId) {
-  if (!confirm('Remove this room and its tenant login?')) return;
+  const target = appState.tenants.find((t) => sameId(t.id, roomId));
+  const label = target ? `${target.room} (${target.name})` : "this room";
+  if (!confirm(`Remove ${label} and its tenant login?`)) return;
   try {
-    await apiPost('delete_room', { room_id: roomId });
+    await apiPost("delete_room", { room_id: roomId });
     await loadAppData();
     renderAll();
-    showNotice('Room removed.');
+    showNotice("Room removed.");
   } catch (err) {
     showNotice(err.message, true);
   }
 }
 
 function openTenantLoginModal(roomId) {
-  const tenant = appState.tenants.find(t => t.id === roomId);
+  const tenant = appState.tenants.find((t) => sameId(t.id, roomId));
   if (!tenant) return;
-  document.getElementById('tlRoomId').value = tenant.id;
-  document.getElementById('tlRoomLabel').textContent = `${tenant.room} - ${tenant.name}`;
-  document.getElementById('tlUsername').value = tenant.login || '';
-  document.getElementById('tlPassword').value = '';
-  openModal('tenantLoginModal');
+  document.getElementById("tlRoomId").value = tenant.id;
+  document.getElementById("tlRoomLabel").textContent =
+    `${tenant.room} - ${tenant.name}`;
+  document.getElementById("tlUsername").value = tenant.login || "";
+  document.getElementById("tlPassword").value = "";
+  openModal("tenantLoginModal");
 }
 
 async function handleSetTenantLogin(event) {
   event.preventDefault();
-  const roomId = Number(document.getElementById('tlRoomId').value);
-  const username = document.getElementById('tlUsername').value.trim();
-  const password = document.getElementById('tlPassword').value;
+  const roomId = Number(document.getElementById("tlRoomId").value);
+  const username = document.getElementById("tlUsername").value.trim();
+  const password = document.getElementById("tlPassword").value;
 
   try {
-    await apiPost('set_tenant_login', {
+    await apiPost("set_tenant_login", {
       room_id: roomId,
       username,
-      password
+      password,
     });
-    closeModal('tenantLoginModal');
+    closeModal("tenantLoginModal");
     await loadAppData();
     renderAll();
-    showNotice('Tenant login credentials saved.');
+    showNotice("Tenant login credentials saved.");
   } catch (err) {
     showNotice(err.message, true);
   }
@@ -749,45 +804,52 @@ async function handleSetTenantLogin(event) {
 // BILLING & INVOICES
 function filterInvoices(filter) {
   appState.currentFilter = filter;
-  document.querySelectorAll('.invFilterBtn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.filter === filter);
+  document.querySelectorAll(".invFilterBtn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.filter === filter);
   });
   renderInvoices();
 }
 
 function renderInvoices() {
-  const tbody = document.getElementById('invoicesTableBody');
+  const tbody = document.getElementById("invoicesTableBody");
   if (!tbody) return;
 
-  const isLandlord = appState.currentUser?.role === 'landlord';
-  document.getElementById('countInvoicesBadge').textContent = appState.invoices.length;
+  const isLandlord = appState.currentUser?.role === "landlord";
+  document.getElementById("countInvoicesBadge").textContent =
+    appState.invoices.length;
 
-  const filtered = appState.invoices.filter(inv => {
-    if (appState.currentFilter === 'unpaid') return inv.status === 'Unpaid' || inv.status === 'Partial';
-    if (appState.currentFilter === 'paid') return inv.status === 'Paid';
+  const filtered = appState.invoices.filter((inv) => {
+    if (appState.currentFilter === "unpaid")
+      return inv.status === "Unpaid" || inv.status === "Partial";
+    if (appState.currentFilter === "paid") return inv.status === "Paid";
     return true;
   });
 
   if (filtered.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-xs text-slate-400">No invoices match the selected filter.</td></tr>';
+    tbody.innerHTML =
+      '<tr><td colspan="7" class="p-6 text-center text-xs text-slate-500">No invoices match the selected filter.</td></tr>';
     return;
   }
 
-  tbody.innerHTML = filtered.map(inv => {
-    const balance = round2(Number(inv.totalAmount) - Number(inv.amountPaid));
-    let badgeClass = 'bg-amber-50 text-amber-700 border-amber-200';
-    if (inv.status === 'Paid') badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    if (inv.status === 'Void') badgeClass = 'bg-slate-100 text-slate-500 border-slate-200';
+  tbody.innerHTML = filtered
+    .map((inv) => {
+      const balance = round2(Number(inv.totalAmount) - Number(inv.amountPaid));
+      let badgeClass = "bg-amber-50 text-amber-700 border-amber-200";
+      if (inv.status === "Paid")
+        badgeClass = "bg-emerald-50 text-emerald-700 border-emerald-200";
+      if (inv.status === "Void")
+        badgeClass = "bg-slate-100 text-slate-500 border-slate-200";
 
-    const landlordActions = isLandlord && inv.status !== 'Void'
-      ? `
-        ${inv.status !== 'Paid' ? `<button type="button" onclick="openPaymentModal('${escapeHtml(inv.id)}')" class="table-action-btn btn-pay">Pay</button>` : ''}
-        <button type="button" onclick="openSmsModal('${escapeHtml(inv.id)}')" class="table-action-btn btn-sms">SMS</button>
-        <button type="button" onclick="voidInvoice('${escapeHtml(inv.id)}')" class="table-action-btn btn-void">Void</button>
+      const landlordActions =
+        isLandlord && inv.status !== "Void"
+          ? `
+        ${inv.status !== "Paid" ? `<button type="button" onclick="openPaymentModal(${jsArg(inv.id)})" class="table-action-btn btn-pay">Pay</button>` : ""}
+        <button type="button" onclick="openSmsModal(${jsArg(inv.id)})" class="table-action-btn btn-sms">SMS</button>
+        <button type="button" onclick="voidInvoice(${jsArg(inv.id)})" class="table-action-btn btn-void">Void</button>
       `
-      : '';
+          : "";
 
-    return `
+      return `
       <tr class="hover:bg-slate-50/70">
         <td class="p-3.5 font-mono text-xs font-semibold text-slate-700">${escapeHtml(inv.id)}</td>
         <td class="p-3.5">
@@ -798,68 +860,86 @@ function renderInvoices() {
         <td class="p-3.5 text-xs text-slate-600">${round2(inv.kwhUsed).toFixed(2)} kWh</td>
         <td class="p-3.5 text-xs">
           <div class="font-bold text-slate-800">₱${formatMoney(inv.totalAmount)}</div>
-          ${inv.status !== 'Void' && balance > 0 ? `<div class="text-[11px] text-amber-600">Bal: ₱${formatMoney(balance)}</div>` : ''}
+          ${inv.status !== "Void" && balance > 0 ? `<div class="text-[11px] text-amber-700">Bal: ₱${formatMoney(balance)}</div>` : ""}
         </td>
         <td class="p-3.5">
           <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badgeClass}">${escapeHtml(inv.status)}</span>
         </td>
         <td class="p-3.5 text-right">
           <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
-            <button type="button" onclick="openReceiptModal('${escapeHtml(inv.id)}')" class="table-action-btn btn-statement">Statement</button>
+            <button type="button" onclick="openReceiptModal(${jsArg(inv.id)})" class="table-action-btn btn-statement">Statement</button>
             ${landlordActions}
           </div>
         </td>
       </tr>
     `;
-  }).join('');
+    })
+    .join("");
 }
 
 function openCreateInvoiceModal() {
   if (appState.tenants.length === 0) {
-    showNotice('Add at least one room tenant before creating a bill.', true);
+    showNotice("Add at least one room tenant before creating a bill.", true);
     return;
   }
 
-  const select = document.getElementById('invTenantSelect');
-  select.innerHTML = appState.tenants.map(
-    t => `<option value="${t.id}">${escapeHtml(t.room)} - ${escapeHtml(t.name)}</option>`
-  ).join('');
+  const select = document.getElementById("invTenantSelect");
+  select.innerHTML = appState.tenants
+    .map(
+      (t) =>
+        `<option value="${t.id}">${escapeHtml(t.room)} - ${escapeHtml(t.name)}</option>`,
+    )
+    .join("");
 
   const now = new Date();
-  document.getElementById('invPeriod').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  document.getElementById('invRatePerKwh').value = round4(appState.config.ratePerKwh);
-  document.getElementById('invWaterFee').value = round2(appState.config.waterFee).toFixed(2);
+  document.getElementById("invPeriod").value =
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  document.getElementById("invRatePerKwh").value = round4(
+    appState.config.ratePerKwh,
+  );
+  document.getElementById("invWaterFee").value = round2(
+    appState.config.waterFee,
+  ).toFixed(2);
 
   onTenantSelectedForBill();
-  openModal('createInvoiceModal');
+  openModal("createInvoiceModal");
 }
 
 function onTenantSelectedForBill() {
-  const tenantId = Number(document.getElementById('invTenantSelect').value);
-  const tenant = appState.tenants.find(t => t.id === tenantId);
+  const tenantId = document.getElementById("invTenantSelect").value;
+  const tenant = appState.tenants.find((t) => sameId(t.id, tenantId));
   if (!tenant) return;
 
-  document.getElementById('invPrevReading').value = round2(tenant.currentMeter).toFixed(2);
-  document.getElementById('invCurrReading').value = round2(tenant.currentMeter).toFixed(2);
+  document.getElementById("invPrevReading").value = round2(
+    tenant.currentMeter,
+  ).toFixed(2);
+  document.getElementById("invCurrReading").value = round2(
+    tenant.currentMeter,
+  ).toFixed(2);
   calculateLivePreview();
 }
 
 function calculateLivePreview() {
-  const tenantId = Number(document.getElementById('invTenantSelect').value);
-  const tenant = appState.tenants.find(t => t.id === tenantId);
+  const tenantId = document.getElementById("invTenantSelect").value;
+  const tenant = appState.tenants.find((t) => sameId(t.id, tenantId));
   if (!tenant) return;
 
-  const prev = parseFloat(document.getElementById('invPrevReading').value) || 0;
-  const curr = parseFloat(document.getElementById('invCurrReading').value) || 0;
-  const rate = Math.max(0, parseFloat(document.getElementById('invRatePerKwh').value) || 0);
-  const waterCost = round2(Math.max(0, parseFloat(document.getElementById('invWaterFee').value) || 0));
-  const alertEl = document.getElementById('meterValidationAlert');
+  const prev = parseFloat(document.getElementById("invPrevReading").value) || 0;
+  const curr = parseFloat(document.getElementById("invCurrReading").value) || 0;
+  const rate = Math.max(
+    0,
+    parseFloat(document.getElementById("invRatePerKwh").value) || 0,
+  );
+  const waterCost = round2(
+    Math.max(0, parseFloat(document.getElementById("invWaterFee").value) || 0),
+  );
+  const alertEl = document.getElementById("meterValidationAlert");
 
   let kwhUsed = 0;
   if (curr < prev) {
-    alertEl.classList.remove('hidden');
+    alertEl.classList.remove("hidden");
   } else {
-    alertEl.classList.add('hidden');
+    alertEl.classList.add("hidden");
     kwhUsed = round2(curr - prev);
   }
 
@@ -867,37 +947,41 @@ function calculateLivePreview() {
   const rentCost = round2(tenant.rent);
   const grandTotal = round2(powerCost + waterCost + rentCost);
 
-  document.getElementById('prevKwhUsed').textContent = kwhUsed.toFixed(2);
-  document.getElementById('prevRate').textContent = formatRate(rate);
-  document.getElementById('prevPowerCost').textContent = formatMoney(powerCost);
-  document.getElementById('prevWaterCost').textContent = formatMoney(waterCost);
-  document.getElementById('prevRentCost').textContent = formatMoney(rentCost);
-  document.getElementById('prevGrandTotal').textContent = formatMoney(grandTotal);
+  document.getElementById("prevKwhUsed").textContent = kwhUsed.toFixed(2);
+  document.getElementById("prevRate").textContent = formatRate(rate);
+  document.getElementById("prevPowerCost").textContent = formatMoney(powerCost);
+  document.getElementById("prevWaterCost").textContent = formatMoney(waterCost);
+  document.getElementById("prevRentCost").textContent = formatMoney(rentCost);
+  document.getElementById("prevGrandTotal").textContent =
+    formatMoney(grandTotal);
 }
 
 async function handleCreateInvoice(event) {
   event.preventDefault();
-  const roomId = document.getElementById('invTenantSelect').value;
-  const period = document.getElementById('invPeriod').value;
-  const prev = parseFloat(document.getElementById('invPrevReading').value) || 0;
-  const curr = parseFloat(document.getElementById('invCurrReading').value);
-  const ratePerKwh = document.getElementById('invRatePerKwh').value;
-  const waterFee = document.getElementById('invWaterFee').value;
+  const roomId = document.getElementById("invTenantSelect").value;
+  const period = document.getElementById("invPeriod").value;
+  const prev = parseFloat(document.getElementById("invPrevReading").value) || 0;
+  const curr = parseFloat(document.getElementById("invCurrReading").value);
+  const ratePerKwh = document.getElementById("invRatePerKwh").value;
+  const waterFee = document.getElementById("invWaterFee").value;
 
   if (isNaN(curr) || curr < prev) {
-    showNotice('Current meter reading cannot be lower than the previous reading.', true);
+    showNotice(
+      "Current meter reading cannot be lower than the previous reading.",
+      true,
+    );
     return;
   }
 
   try {
-    const res = await apiPost('create_bill', {
+    const res = await apiPost("create_bill", {
       room_id: roomId,
       billing_period: period,
       curr_reading: curr,
       rate_per_kwh: ratePerKwh,
-      water_fee: waterFee
+      water_fee: waterFee,
     });
-    closeModal('createInvoiceModal');
+    closeModal("createInvoiceModal");
     await loadAppData();
     renderAll();
     showNotice(`Invoice ${res.code} generated.`);
@@ -907,46 +991,65 @@ async function handleCreateInvoice(event) {
 }
 
 function openPaymentModal(invoiceCode) {
-  const inv = appState.invoices.find(i => i.id === invoiceCode);
+  const inv = appState.invoices.find((i) => i.id === invoiceCode);
   if (!inv) return;
 
   const balance = round2(Number(inv.totalAmount) - Number(inv.amountPaid));
-  document.getElementById('payInvoiceId').value = inv.id;
-  document.getElementById('payInvoiceDisplay').textContent = `${inv.id} (${inv.room})`;
-  document.getElementById('payAmountDisplay').textContent = `₱${formatMoney(balance)}`;
-  document.getElementById('payAmountInput').value = balance.toFixed(2);
-  document.getElementById('payRef').value = '';
-  openModal('paymentModal');
+  document.getElementById("payInvoiceId").value = inv.id;
+  document.getElementById("payInvoiceDisplay").textContent =
+    `${inv.id} (${inv.room})`;
+  document.getElementById("payAmountDisplay").textContent =
+    `₱${formatMoney(balance)}`;
+  document.getElementById("payAmountInput").value = balance.toFixed(2);
+  document.getElementById("payRef").value = "";
+  openModal("paymentModal");
 }
 
 async function handleRecordPayment(event) {
   event.preventDefault();
-  const invoiceCode = document.getElementById('payInvoiceId').value;
-  const inv = appState.invoices.find(i => i.id === invoiceCode);
-  if (!inv) return;
+  const invoiceCode = document.getElementById("payInvoiceId").value;
 
-  const amount = parseFloat(document.getElementById('payAmountInput').value);
-  const channel = document.getElementById('payChannel').value;
-  const ref = document.getElementById('payRef').value.trim();
+  const amount = parseFloat(document.getElementById("payAmountInput").value);
+  const channel = document.getElementById("payChannel").value;
+  const ref = document.getElementById("payRef").value.trim();
 
   if (isNaN(amount) || amount <= 0) {
-    showNotice('Enter a valid payment amount.', true);
+    showNotice("Enter a valid payment amount.", true);
     return;
   }
 
-  const newTotalPaid = round2(Number(inv.amountPaid) + amount);
-  const payMethod = ref ? `${channel} (${ref})` : channel;
-
   try {
-    await apiPost('record_payment', {
+    // The server gets the new total paid, so start from fresh numbers.
+    // Otherwise an old screen could overwrite a payment made on another device.
+    await loadAppData();
+    const inv = appState.invoices.find((i) => sameId(i.id, invoiceCode));
+    if (!inv || inv.status === "Void") {
+      renderAll();
+      closeModal("paymentModal");
+      showNotice("This bill changed. Please check it and try again.", true);
+      return;
+    }
+
+    const balance = round2(Number(inv.totalAmount) - Number(inv.amountPaid));
+    if (amount > balance + 0.004) {
+      showNotice(
+        `The amount is more than the balance of ₱${formatMoney(balance)}.`,
+        true,
+      );
+      return;
+    }
+
+    const newTotalPaid = round2(Number(inv.amountPaid) + amount);
+    const payMethod = ref ? `${channel} (${ref})` : channel;
+    await apiPost("record_payment", {
       invoice_code: inv.id,
       amount_paid: newTotalPaid,
-      pay_method: payMethod
+      pay_method: payMethod,
     });
-    closeModal('paymentModal');
+    closeModal("paymentModal");
     await loadAppData();
     renderAll();
-    showNotice('Payment recorded.');
+    showNotice("Payment recorded.");
   } catch (err) {
     showNotice(err.message, true);
   }
@@ -957,9 +1060,9 @@ async function voidInvoice(invoiceCode) {
   if (!reason || !reason.trim()) return;
 
   try {
-    await apiPost('void_bill', {
+    await apiPost("void_bill", {
       invoice_code: invoiceCode,
-      reason: reason.trim()
+      reason: reason.trim(),
     });
     await loadAppData();
     renderAll();
@@ -970,54 +1073,63 @@ async function voidInvoice(invoiceCode) {
 }
 
 function openSmsModal(invoiceCode) {
-  const inv = appState.invoices.find(i => i.id === invoiceCode);
+  const inv = appState.invoices.find((i) => i.id === invoiceCode);
   if (!inv) return;
 
-  const tenant = appState.tenants.find(t => t.id === inv.tenantId);
+  const tenant = appState.tenants.find((t) => sameId(t.id, inv.tenantId));
   const balance = round2(Number(inv.totalAmount) - Number(inv.amountPaid));
-  const houseName = appState.profile?.houseName || 'Rentora';
+  const houseName = appState.profile?.houseName || "Rentora";
 
-  document.getElementById('smsRecipient').textContent = `${inv.tenantName} (${tenant?.phone || 'No phone'})`;
-  document.getElementById('smsMessageBox').value =
+  document.getElementById("smsRecipient").textContent =
+    `${inv.tenantName} (${tenant?.phone || "No phone"})`;
+  document.getElementById("smsMessageBox").value =
     `Hi ${inv.tenantName} (${inv.room}), your ${houseName} bill for ${inv.period} (${inv.id}) is ready.\n` +
     `Meter: ${round2(inv.prevReading).toFixed(2)} -> ${round2(inv.currReading).toFixed(2)} (${round2(inv.kwhUsed).toFixed(2)} kWh)\n` +
     `Power: ₱${formatMoney(inv.powerAmount)} | Water: ₱${formatMoney(inv.waterAmount)} | Rent: ₱${formatMoney(inv.rentAmount)}\n` +
     `Total: ₱${formatMoney(inv.totalAmount)} | Balance Due: ₱${formatMoney(balance)}. Thank you!`;
 
-  openModal('smsModal');
+  openModal("smsModal");
 }
 
 function copySmsText() {
-  const box = document.getElementById('smsMessageBox');
+  const box = document.getElementById("smsMessageBox");
   if (!box) return;
   const text = box.value;
 
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text)
-      .then(() => showNotice('SMS reminder copied.'))
-      .catch(() => {
-        box.select();
-        document.execCommand('copy');
-        showNotice('SMS reminder copied.');
-      });
-  } else {
+  const fallback = () => {
     box.select();
-    document.execCommand('copy');
-    showNotice('SMS reminder copied.');
+    const copied = document.execCommand("copy");
+    showNotice(
+      copied
+        ? "SMS reminder copied."
+        : "Copy failed. Select the text and copy it by hand.",
+      !copied,
+    );
+  };
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard
+      .writeText(text)
+      .then(() => showNotice("SMS reminder copied."))
+      .catch(fallback);
+  } else {
+    fallback();
   }
 }
 
 function openReceiptModal(invoiceCode) {
-  const inv = appState.invoices.find(i => i.id === invoiceCode);
+  const inv = appState.invoices.find((i) => i.id === invoiceCode);
   if (!inv) return;
 
-  const houseTitle = document.getElementById('receiptHouseTitle');
+  const houseTitle = document.getElementById("receiptHouseTitle");
   if (houseTitle) {
-    houseTitle.textContent = (appState.profile?.houseName || 'RENTORA BOARDING HOUSE').toUpperCase();
+    houseTitle.textContent = (
+      appState.profile?.houseName || "RENTORA BOARDING HOUSE"
+    ).toUpperCase();
   }
 
   const balance = round2(Number(inv.totalAmount) - Number(inv.amountPaid));
-  document.getElementById('receiptContent').innerHTML = `
+  document.getElementById("receiptContent").innerHTML = `
     <div class="flex justify-between"><span>Invoice ID:</span><span class="font-mono font-bold">${escapeHtml(inv.id)}</span></div>
     <div class="flex justify-between"><span>Room / Tenant:</span><span class="font-semibold">${escapeHtml(inv.room)} - ${escapeHtml(inv.tenantName)}</span></div>
     <div class="flex justify-between"><span>Billing Period:</span><span>${escapeHtml(inv.period)}</span></div>
@@ -1031,142 +1143,157 @@ function openReceiptModal(invoiceCode) {
     <div class="flex justify-between font-bold text-slate-900 text-sm"><span>Total Amount:</span><span>₱${formatMoney(inv.totalAmount)}</span></div>
     <div class="flex justify-between text-emerald-700 font-semibold"><span>Amount Paid:</span><span>₱${formatMoney(inv.amountPaid)}</span></div>
     <div class="flex justify-between font-bold text-amber-700"><span>Remaining Balance:</span><span>₱${formatMoney(balance)}</span></div>
-    ${inv.payMethod ? `<div class="flex justify-between text-[11px] text-slate-500 pt-1"><span>Payment Method:</span><span>${escapeHtml(inv.payMethod)} (${escapeHtml(inv.paidAt || '')})</span></div>` : ''}
-    ${inv.voidReason ? `<div class="text-[11px] text-rose-600 pt-1">Void Reason: ${escapeHtml(inv.voidReason)}</div>` : ''}
+    ${inv.payMethod ? `<div class="flex justify-between text-[11px] text-slate-500 pt-1"><span>Payment Method:</span><span>${escapeHtml(inv.payMethod)} (${escapeHtml(inv.paidAt || "")})</span></div>` : ""}
+    ${inv.voidReason ? `<div class="text-[11px] text-rose-700 pt-1">Void Reason: ${escapeHtml(inv.voidReason)}</div>` : ""}
   `;
-  openModal('receiptModal');
+  openModal("receiptModal");
 }
 
 // ANNOUNCEMENTS
 function populateAnnouncementRooms() {
-  const select = document.getElementById('annTargetRoom');
+  const select = document.getElementById("annTargetRoom");
   if (!select) return;
-  const current = select.value || 'ALL';
+  const current = select.value || "ALL";
   const options = ['<option value="ALL">All Rooms</option>'].concat(
-    appState.tenants.map(t => `<option value="${escapeHtml(t.room)}">${escapeHtml(t.room)} (${escapeHtml(t.name)})</option>`)
+    appState.tenants.map(
+      (t) =>
+        `<option value="${escapeHtml(t.room)}">${escapeHtml(t.room)} (${escapeHtml(t.name)})</option>`,
+    ),
   );
-  select.innerHTML = options.join('');
-  const exists = Array.from(select.options).some(opt => opt.value === current);
-  select.value = exists ? current : 'ALL';
+  select.innerHTML = options.join("");
+  const exists = Array.from(select.options).some(
+    (opt) => opt.value === current,
+  );
+  select.value = exists ? current : "ALL";
 }
 
 function resetAnnouncementEditor() {
-  document.getElementById('annEditId').value = '';
-  document.getElementById('announcementForm')?.reset();
-  document.getElementById('annEditorHeading').textContent = 'Post New Announcement';
-  document.getElementById('annSubmitBtn').textContent = 'Post Announcement';
-  document.getElementById('annCancelEditBtn').classList.add('hidden');
+  document.getElementById("annEditId").value = "";
+  document.getElementById("announcementForm")?.reset();
+  document.getElementById("annEditorHeading").textContent =
+    "Post New Announcement";
+  document.getElementById("annSubmitBtn").textContent = "Post Announcement";
+  document.getElementById("annCancelEditBtn").classList.add("hidden");
 }
 
 function editAnnouncement(id) {
-  const ann = appState.announcements.find(a => a.id === id);
+  const ann = appState.announcements.find((a) => sameId(a.id, id));
   if (!ann) return;
-  document.getElementById('annEditId').value = ann.id;
-  document.getElementById('annTitle').value = ann.title;
-  document.getElementById('annPriority').value = ann.priority;
-  document.getElementById('annTargetRoom').value = ann.targetRoom;
-  document.getElementById('annBody').value = ann.body;
-  document.getElementById('annEditorHeading').textContent = 'Edit Announcement';
-  document.getElementById('annSubmitBtn').textContent = 'Update Announcement';
-  document.getElementById('annCancelEditBtn').classList.remove('hidden');
-  document.getElementById('annTitle').focus();
+  document.getElementById("annEditId").value = ann.id;
+  document.getElementById("annTitle").value = ann.title;
+  document.getElementById("annPriority").value = ann.priority;
+  const roomSelect = document.getElementById("annTargetRoom");
+  if (!Array.from(roomSelect.options).some((o) => o.value === ann.targetRoom)) {
+    roomSelect.add(new Option(`${ann.targetRoom} (no longer listed)`, ann.targetRoom));
+  }
+  roomSelect.value = ann.targetRoom;
+  document.getElementById("annBody").value = ann.body;
+  document.getElementById("annEditorHeading").textContent = "Edit Announcement";
+  document.getElementById("annSubmitBtn").textContent = "Update Announcement";
+  document.getElementById("annCancelEditBtn").classList.remove("hidden");
+  document.getElementById("annTitle").focus();
 }
 
 async function handleSaveAnnouncement(event) {
   event.preventDefault();
-  const id = document.getElementById('annEditId').value;
-  const title = document.getElementById('annTitle').value.trim();
-  const priority = document.getElementById('annPriority').value;
-  const targetRoom = document.getElementById('annTargetRoom').value;
-  const body = document.getElementById('annBody').value.trim();
+  const id = document.getElementById("annEditId").value;
+  const title = document.getElementById("annTitle").value.trim();
+  const priority = document.getElementById("annPriority").value;
+  const targetRoom = document.getElementById("annTargetRoom").value;
+  const body = document.getElementById("annBody").value.trim();
 
   try {
-    await apiPost('save_announcement', {
+    await apiPost("save_announcement", {
       id,
       title,
       priority,
       target_room: targetRoom,
-      body
+      body,
     });
     resetAnnouncementEditor();
     await loadAppData();
     renderAll();
-    showNotice(id ? 'Announcement updated.' : 'Announcement posted.');
+    showNotice(id ? "Announcement updated." : "Announcement posted.");
   } catch (err) {
     showNotice(err.message, true);
   }
 }
 
 async function deleteAnnouncement(id) {
-  if (!confirm('Delete this announcement?')) return;
+  if (!confirm("Delete this announcement?")) return;
   try {
-    await apiPost('delete_announcement', { id });
-    if (String(document.getElementById('annEditId').value) === String(id)) {
+    await apiPost("delete_announcement", { id });
+    if (String(document.getElementById("annEditId").value) === String(id)) {
       resetAnnouncementEditor();
     }
     await loadAppData();
     renderAll();
-    showNotice('Announcement deleted.');
+    showNotice("Announcement deleted.");
   } catch (err) {
     showNotice(err.message, true);
   }
 }
 
 function renderAnnouncements() {
-  const feed = document.getElementById('announcementsFeed');
+  const feed = document.getElementById("announcementsFeed");
   if (!feed) return;
 
-  const isLandlord = appState.currentUser?.role === 'landlord';
+  const isLandlord = appState.currentUser?.role === "landlord";
   if (isLandlord) populateAnnouncementRooms();
 
-  document.getElementById('countAnnouncementsBadge').textContent = appState.announcements.length;
+  document.getElementById("countAnnouncementsBadge").textContent =
+    appState.announcements.length;
 
   if (appState.announcements.length === 0) {
-    feed.innerHTML = '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">No announcements posted yet.</div>';
+    feed.innerHTML =
+      '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">No announcements posted yet.</div>';
     return;
   }
 
-  feed.innerHTML = appState.announcements.map(ann => {
-    let badgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
-    let badgeLabel = 'General Notice';
-    if (ann.priority === 'important') {
-      badgeClass = 'bg-amber-50 text-amber-700 border-amber-200';
-      badgeLabel = 'Important Reminder';
-    } else if (ann.priority === 'urgent') {
-      badgeClass = 'bg-rose-50 text-rose-700 border-rose-200';
-      badgeLabel = 'Urgent Alert';
-    }
+  feed.innerHTML = appState.announcements
+    .map((ann) => {
+      let badgeClass = "bg-slate-100 text-slate-700 border-slate-200";
+      let badgeLabel = "General Notice";
+      if (ann.priority === "important") {
+        badgeClass = "bg-amber-50 text-amber-700 border-amber-200";
+        badgeLabel = "Important Reminder";
+      } else if (ann.priority === "urgent") {
+        badgeClass = "bg-rose-50 text-rose-700 border-rose-200";
+        badgeLabel = "Urgent Alert";
+      }
 
-    const audienceLabel = ann.targetRoom === 'ALL' ? 'All Rooms' : ann.targetRoom;
-    const formattedBody = escapeHtml(ann.body).replace(/\n/g, '<br>');
+      const audienceLabel =
+        ann.targetRoom === "ALL" ? "All Rooms" : ann.targetRoom;
+      const formattedBody = escapeHtml(ann.body).replace(/\n/g, "<br>");
 
-    const adminControls = isLandlord
-      ? `
+      const adminControls = isLandlord
+        ? `
         <div class="flex items-center gap-2">
-          <button type="button" onclick="editAnnouncement(${ann.id})" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 cursor-pointer">Edit</button>
-          <button type="button" onclick="deleteAnnouncement(${ann.id})" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer">Delete</button>
+          <button type="button" onclick="editAnnouncement(${jsArg(ann.id)})" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 cursor-pointer">Edit</button>
+          <button type="button" onclick="deleteAnnouncement(${jsArg(ann.id)})" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer">Delete</button>
         </div>
       `
-      : '';
+        : "";
 
-    return `
+      return `
       <article class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div class="space-y-1">
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badgeClass}">${badgeLabel}</span>
               <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">${escapeHtml(audienceLabel)}</span>
-              <span class="text-[11px] text-slate-400">${escapeHtml(ann.createdAt)}</span>
+              <span class="text-[11px] text-slate-500">${escapeHtml(ann.createdAt)}</span>
             </div>
             <h3 class="font-bold text-slate-900 text-base pt-1">${escapeHtml(ann.title)}</h3>
           </div>
           ${adminControls}
         </div>
         <p class="text-sm text-slate-600 leading-relaxed">${formattedBody}</p>
-        <p class="text-[11px] text-slate-400 pt-1 border-t border-slate-100">Posted by ${escapeHtml(ann.postedBy)}</p>
+        <p class="text-[11px] text-slate-500 pt-1 border-t border-slate-100">Posted by ${escapeHtml(ann.postedBy)}</p>
       </article>
     `;
-  }).join('');
+    })
+    .join("");
 }
 
 // PROFILE & PASSWORD
@@ -1174,60 +1301,67 @@ function renderProfile() {
   const p = appState.profile;
   if (!p) return;
 
-  const isLandlord = p.role === 'landlord';
-  const gender = normalizeGender(p.gender || 'Male');
-  const isFemale = gender === 'Female';
+  const isLandlord = p.role === "landlord";
+  const gender = normalizeGender(p.gender || "Male");
+  const isFemale = gender === "Female";
 
-  const profileAvatar = document.getElementById('profileAvatarSlot');
+  const profileAvatar = document.getElementById("profileAvatarSlot");
   if (profileAvatar) profileAvatar.innerHTML = getAvatarSvg(gender, 56);
 
-  const genderBadge = document.getElementById('profileGenderBadge');
+  const genderBadge = document.getElementById("profileGenderBadge");
   if (genderBadge) {
     genderBadge.textContent = gender;
     genderBadge.className = `inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
-      isFemale ? 'gender-badge-female' : 'gender-badge-male'
+      isFemale ? "gender-badge-female" : "gender-badge-male"
     }`;
-    genderBadge.classList.toggle('hidden', isLandlord);
+    genderBadge.classList.toggle("hidden", isLandlord);
   }
 
-  document.getElementById('profileRoleBadge').textContent = isLandlord ? 'Landlord Account' : 'Tenant Account';
-  document.getElementById('profileFullName').textContent = isLandlord
-    ? (p.houseName || capitalizeWord(p.username))
-    : (p.fullName || p.username);
-  document.getElementById('profileUsername').textContent = p.username;
+  document.getElementById("profileRoleBadge").textContent = isLandlord
+    ? "Landlord Account"
+    : "Tenant Account";
+  document.getElementById("profileFullName").textContent = isLandlord
+    ? p.houseName || capitalizeWord(p.username)
+    : p.fullName || p.username;
+  document.getElementById("profileUsername").textContent = p.username;
 
-  const tenantBox = document.getElementById('profileTenantDetails');
-  const landlordBox = document.getElementById('profileLandlordDetails');
+  const tenantBox = document.getElementById("profileTenantDetails");
+  const landlordBox = document.getElementById("profileLandlordDetails");
 
   if (isLandlord) {
-    tenantBox.classList.add('hidden');
-    landlordBox.classList.remove('hidden');
-    document.getElementById('profileTotalRooms').textContent = p.totalRooms ?? appState.tenants.length;
-    document.getElementById('profileTenantLogins').textContent = p.tenantAccounts ?? 0;
-    const houseInput = document.getElementById('profHouseNameInput');
-    if (houseInput) houseInput.value = p.houseName || '';
+    tenantBox.classList.add("hidden");
+    landlordBox.classList.remove("hidden");
+    document.getElementById("profileTotalRooms").textContent =
+      p.totalRooms ?? appState.tenants.length;
+    document.getElementById("profileTenantLogins").textContent =
+      p.tenantAccounts ?? 0;
+    const houseInput = document.getElementById("profHouseNameInput");
+    if (houseInput) houseInput.value = p.houseName || "";
   } else {
-    landlordBox.classList.add('hidden');
-    tenantBox.classList.remove('hidden');
-    document.getElementById('profileTenantHouse').textContent = p.houseName || 'Rentora Boarding House';
-    document.getElementById('profileRoom').textContent = p.room || '-';
-    document.getElementById('profileGenderText').textContent = gender;
-    document.getElementById('profilePhone').textContent = p.phone || '-';
-    document.getElementById('profileRent').textContent = `₱${formatMoney(p.baseRent || 0)}`;
-    document.getElementById('profileMeter').textContent = `${round2(p.currentMeter || 0).toFixed(2)} kWh`;
+    landlordBox.classList.add("hidden");
+    tenantBox.classList.remove("hidden");
+    document.getElementById("profileTenantHouse").textContent =
+      p.houseName || "Rentora Boarding House";
+    document.getElementById("profileRoom").textContent = p.room || "-";
+    document.getElementById("profileGenderText").textContent = gender;
+    document.getElementById("profilePhone").textContent = p.phone || "-";
+    document.getElementById("profileRent").textContent =
+      `₱${formatMoney(p.baseRent || 0)}`;
+    document.getElementById("profileMeter").textContent =
+      `${round2(p.currentMeter || 0).toFixed(2)} kWh`;
   }
 }
 
 async function handleUpdateHouseName(event) {
   event.preventDefault();
-  const houseName = document.getElementById('profHouseNameInput').value.trim();
+  const houseName = document.getElementById("profHouseNameInput").value.trim();
   if (!houseName) return;
 
   try {
-    await apiPost('update_house_name', { house_name: houseName });
+    await apiPost("update_house_name", { house_name: houseName });
     await loadAppData();
     renderAll();
-    showNotice('Boarding house name updated.');
+    showNotice("Boarding house name updated.");
   } catch (err) {
     showNotice(err.message, true);
   }
@@ -1235,93 +1369,103 @@ async function handleUpdateHouseName(event) {
 
 async function handleProfilePasswordSubmit(event) {
   event.preventDefault();
-  showAlert('profilePassAlert', '');
+  showAlert("profilePassAlert", "");
 
-  const current = document.getElementById('profCurrPass').value;
-  const password = document.getElementById('profNewPass').value;
-  const password2 = document.getElementById('profNewPass2').value;
+  const current = document.getElementById("profCurrPass").value;
+  const password = document.getElementById("profNewPass").value;
+  const password2 = document.getElementById("profNewPass2").value;
 
   if (password !== password2) {
-    showAlert('profilePassAlert', 'New passwords do not match.');
+    showAlert("profilePassAlert", "New passwords do not match.");
     return;
   }
 
   try {
-    await apiPost('change_password', { current, password });
-    document.getElementById('profilePasswordForm').reset();
-    showAlert('profilePassAlert', 'Password updated successfully.', true);
+    await apiPost("change_password", { current, password });
+    document.getElementById("profilePasswordForm").reset();
+    showAlert("profilePassAlert", "Password updated successfully.", true);
   } catch (err) {
-    showAlert('profilePassAlert', err.message);
+    showAlert("profilePassAlert", err.message);
   }
 }
 
 function downloadBackup() {
-  const payload = JSON.stringify({
-    exportedAt: new Date().toISOString(),
-    houseName: appState.profile?.houseName || '',
-    config: appState.config,
-    tenants: appState.tenants,
-    invoices: appState.invoices,
-    announcements: appState.announcements
-  }, null, 2);
+  const payload = JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      houseName: appState.profile?.houseName || "",
+      config: appState.config,
+      tenants: appState.tenants,
+      invoices: appState.invoices,
+      announcements: appState.announcements,
+    },
+    null,
+    2,
+  );
 
-  const blob = new Blob([payload], { type: 'application/json' });
+  const blob = new Blob([payload], { type: "application/json" });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
+  const a = document.createElement("a");
   a.href = url;
   a.download = `rentora-backup-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
-  showNotice('Backup downloaded.');
+  showNotice("Backup downloaded.");
 }
 
 // INTERACTIVE HELPER GUIDE
 function showGuideMessage(text, autoHideMs = 0) {
-  const bubble = document.getElementById('guideSpeechBubble');
-  const speechText = document.getElementById('guideSpeechText');
+  const bubble = document.getElementById("guideSpeechBubble");
+  const speechText = document.getElementById("guideSpeechText");
   if (!bubble || !speechText) return;
 
   clearTimeout(bubble._hideTimer);
   speechText.textContent = text;
-  bubble.classList.remove('bubble-hidden');
+  bubble.classList.remove("bubble-hidden");
 
   if (autoHideMs > 0) {
     bubble._hideTimer = setTimeout(() => {
-      bubble.classList.add('bubble-hidden');
+      bubble.classList.add("bubble-hidden");
     }, autoHideMs);
   }
 }
 
 function hideGuideMessage() {
-  const bubble = document.getElementById('guideSpeechBubble');
+  const bubble = document.getElementById("guideSpeechBubble");
   if (!bubble) return;
   clearTimeout(bubble._hideTimer);
-  bubble.classList.add('bubble-hidden');
+  bubble.classList.add("bubble-hidden");
 }
 
 function initMemojiGuide() {
-  const leftIris = document.getElementById('leftIris');
-  const rightIris = document.getElementById('rightIris');
+  const leftIris = document.getElementById("leftIris");
+  const rightIris = document.getElementById("rightIris");
 
-  document.addEventListener('mouseover', event => {
-    const target = event.target.closest('.guide-hover');
+  document.addEventListener("mouseover", (event) => {
+    const target = event.target.closest(".guide-hover");
     if (!target) return;
-    const tip = target.getAttribute('data-tip');
+    const tip = target.getAttribute("data-tip");
     if (!tip) return;
     showGuideMessage(tip, 0);
   });
 
-  document.addEventListener('mouseout', event => {
-    const target = event.target.closest('.guide-hover');
+  document.addEventListener("mouseout", (event) => {
+    const target = event.target.closest(".guide-hover");
     if (!target) return;
     if (event.relatedTarget && target.contains(event.relatedTarget)) return;
     hideGuideMessage();
   });
 
-  document.addEventListener('mousemove', event => {
+  document.addEventListener("mousemove", (event) => {
     if (!leftIris || !rightIris) return;
-    const x = Math.max(-2, Math.min(2, (event.clientX / window.innerWidth - 0.5) * 4));
-    const y = Math.max(-2, Math.min(2, (event.clientY / window.innerHeight - 0.5) * 4));
+    const x = Math.max(
+      -2,
+      Math.min(2, (event.clientX / window.innerWidth - 0.5) * 4),
+    );
+    const y = Math.max(
+      -2,
+      Math.min(2, (event.clientY / window.innerHeight - 0.5) * 4),
+    );
     const transform = `translate(${x}px, ${y}px)`;
     leftIris.style.transform = transform;
     rightIris.style.transform = transform;
@@ -1329,24 +1473,26 @@ function initMemojiGuide() {
 }
 
 function triggerMemojiWink() {
-  const rightLid = document.getElementById('rightLid');
+  const rightLid = document.getElementById("rightLid");
 
   if (rightLid) {
-    rightLid.style.height = '100%';
-    setTimeout(() => { rightLid.style.height = '0%'; }, 320);
+    rightLid.style.height = "100%";
+    setTimeout(() => {
+      rightLid.style.height = "0%";
+    }, 320);
   }
 
-  const isLandlord = appState.currentUser?.role === 'landlord';
+  const isLandlord = appState.currentUser?.role === "landlord";
   const tips = isLandlord
     ? [
-        'Click your name at the top right to open your Profile or Display Settings.',
+        "Open the Profile or Settings tab to see your account or change how Rentora looks.",
         'Click "+ Calculate New Room Bill" in Monthly Billing to compute electricity, water, and rent.',
-        'Use the Announcements tab to send notices to all rooms or a specific room.'
+        "Use the Announcements tab to send notices to all rooms or a specific room.",
       ]
     : [
-        'Click your name at the top right to open your Profile or Display Settings.',
+        "Open the Profile or Settings tab to see your account or change how Rentora looks.",
         'Click "Statement" on any bill row to view or print your itemized computation.',
-        'Check the Announcements tab for boarding house updates.'
+        "Check the Announcements tab for boarding house updates.",
       ];
 
   const tip = tips[appState.tipIndex % tips.length];
@@ -1354,17 +1500,45 @@ function triggerMemojiWink() {
   showGuideMessage(tip, 6000);
 }
 
-document.addEventListener('click', event => {
-  const wrapper = document.getElementById('userMenuWrapper');
+document.addEventListener("click", (event) => {
+  const wrapper = document.getElementById("userMenuWrapper");
   if (wrapper && !wrapper.contains(event.target)) {
     closeUserDropdown();
   }
 });
 
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape') {
-    closeUserDropdown();
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    closeUserDropdown(true);
     closeAllModals();
+    return;
+  }
+  if (event.key !== "Tab") return;
+
+  const modal = document.querySelector('[role="dialog"]:not(.hidden)');
+  if (!modal) return;
+  const items = Array.from(
+    modal.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])',
+    ),
+  ).filter((el) => el.offsetParent !== null);
+  if (items.length === 0) {
+    event.preventDefault();
+    modal.focus();
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (!modal.contains(active) || active === modal) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  } else if (event.shiftKey && active === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
   }
 });
 
@@ -1373,14 +1547,14 @@ async function init() {
   initMemojiGuide();
 
   try {
-    const ping = await apiGet('ping');
-    appState.csrf = ping.csrf || '';
+    const ping = await apiGet("ping");
+    appState.csrf = ping.csrf || "";
 
     if (ping.user) {
       await enterDashboard(ping.user, false);
     }
   } catch (err) {
-    showAlert('loginErrorAlert', err.message || 'Unable to reach server.');
+    showAlert("loginErrorAlert", err.message || "Unable to reach server.");
   }
 }
 
