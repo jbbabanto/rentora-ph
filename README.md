@@ -2,8 +2,6 @@
 
 Rentora is a web application for boarding house owners (landlords) and tenants. It manages room records, electric sub-meter computations, water shares, monthly rent invoices, payments, printable statements, and announcements across multiple devices.
 
-#### InfinityFree Link: https://rentora-ph.infinityfreeapp.com/
-
 ---
 
 ## Features
